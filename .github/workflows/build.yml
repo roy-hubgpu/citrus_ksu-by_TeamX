@@ -1,0 +1,144 @@
+name: Build POCO M3 (citrus/chime) KernelSU-Next
+
+on:
+  workflow_dispatch:
+    inputs:
+      ksu_branch:
+        description: "KernelSU-Next branch/tag"
+        required: true
+        default: "legacy"
+      kernel_repo:
+        description: "Kernel source repository"
+        required: true
+        default: "https://github.com/crdroidandroid/android_kernel_xiaomi_chime.git"
+      kernel_branch:
+        description: "Kernel source branch"
+        required: true
+        default: "16.0"
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    name: Compile KernelSU-Next (4.19.325)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Maximize build disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          df -h
+
+      - name: Checkout workflow repo
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio curl flex git \
+            kmod libelf-dev libssl-dev lld python3 python-is-python3 \
+            unzip zip xz-utils zstd
+
+      - name: Download AOSP Clang r498229b (Clang 17.0.4)
+        run: |
+          mkdir -p toolchain/clang
+          curl -LSs https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r498229b.tar.gz -o clang.tar.gz
+          tar -xzf clang.tar.gz -C toolchain/clang
+          rm -f clang.tar.gz
+          ./toolchain/clang/bin/clang --version
+
+      - name: Clone kernel source
+        run: |
+          REPO="${{ github.event.inputs.kernel_repo || 'https://github.com/crdroidandroid/android_kernel_xiaomi_chime.git' }}"
+          BRANCH="${{ github.event.inputs.kernel_branch || '16.0' }}"
+          git clone --depth=1 -b "$BRANCH" "$REPO" kernel
+
+      - name: Integrate KernelSU-Next (legacy)
+        working-directory: kernel
+        run: |
+          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'legacy' }}"
+          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/${KSU_BRANCH}/kernel/setup.sh" | bash -s "$KSU_BRANCH"
+
+      - name: Prepare kernel .config
+        run: |
+          mkdir -p kernel/out
+          cp config kernel/out/.config
+          cd kernel
+          ./scripts/config --file out/.config \
+            -e KSU \
+            -d KSU_DEBUG \
+            -d KSU_MANUAL_HOOK \
+            -d KSU_KPROBES_HOOK \
+            -e KSU_SYSCALL_TABLE_HOOK \
+            -e OVERLAY_FS \
+            -e TMPFS_XATTR \
+            -e KALLSYMS \
+            -e KALLSYMS_ALL \
+            --set-str LOCALVERSION "-ksun"
+          export PATH="$PWD/../toolchain/clang/bin:$PATH"
+          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 olddefconfig
+
+      - name: Build kernel
+        working-directory: kernel
+        run: |
+          export PATH="$PWD/../toolchain/clang/bin:$PATH"
+          make -j$(nproc) O=out ARCH=arm64 \
+            CC=clang \
+            LLVM=1 \
+            LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            Image.gz dtbs
+
+      - name: Package AnyKernel3 flashable zip
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          cp kernel/out/arch/arm64/boot/Image.gz AnyKernel3/
+          cat > AnyKernel3/anykernel.sh << 'EOF'
+          ### AnyKernel3 Ramdisk Mod Script
+          ## osm0sis @ xda-developers
+
+          ### AnyKernel setup
+          properties() { '
+          kernel.string=POCO M3 (citrus/chime) KernelSU-Next
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=citrus
+          device.name2=chime
+          device.name3=lime
+          device.name4=lemon
+          device.name5=pomelo
+          supported.versions=
+          supported.patchlevels=
+          '; }
+
+          ### AnyKernel install
+          BLOCK=/dev/block/bootdevice/by-name/boot;
+          IS_SLOT_DEVICE=0;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+
+          . tools/ak3-core.sh;
+
+          dump_boot;
+          write_boot;
+          EOF
+          BUILD_DATE=$(date +%Y%m%d-%H%M)
+          ZIP_NAME="POCO-M3-citrus-KernelSU-Next-${BUILD_DATE}.zip"
+          cd AnyKernel3
+          zip -r9 "../${ZIP_NAME}" . -x ".git*" "README.md" "*placeholder"
+          cd ..
+          echo "ZIP_NAME=${ZIP_NAME}" >> $GITHUB_ENV
+
+      - name: Upload flashable zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: POCO-M3-citrus-KernelSU-Next
+          path: |
+            ${{ env.ZIP_NAME }}
+            kernel/out/arch/arm64/boot/Image.gz
