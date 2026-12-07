@@ -60,6 +60,8 @@ jobs:
         run: |
           KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'legacy' }}"
           curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/${KSU_BRANCH}/kernel/setup.sh" | bash -s "$KSU_BRANCH"
+          # chime 4.19.325 already backports copy_to_kernel_nofault in include/linux/uaccess.h
+          python3 -c 'p="KernelSU-Next/kernel/hook/patch_memory.c"; s=open(p).read().replace("#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 8, 0)", "#if 0"); open(p,"w").write(s)'
 
       - name: Prepare kernel .config
         run: |
