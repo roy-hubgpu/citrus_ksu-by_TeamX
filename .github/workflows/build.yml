@@ -84,13 +84,18 @@ jobs:
         working-directory: kernel
         run: |
           export PATH="$PWD/../toolchain/clang/bin:$PATH"
+          set -o pipefail
           make -j$(nproc) O=out ARCH=arm64 \
             CC=clang \
             LLVM=1 \
             LLVM_IAS=1 \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-            Image.gz dtbs
+            Image.gz dtbs 2>&1 | tee build.log || {
+              echo "=== COMPILER ERRORS ==="
+              grep -n -C 3 -E "error:|fatal error:|undefined reference|No rule to make target" build.log | tail -n 80
+              exit 1
+            }
 
       - name: Package AnyKernel3 flashable zip
         run: |
