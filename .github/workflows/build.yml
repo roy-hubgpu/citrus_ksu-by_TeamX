@@ -41,12 +41,12 @@ jobs:
             kmod libelf-dev libssl-dev lld python3 python-is-python3 \
             unzip zip xz-utils zstd
 
-      - name: Download AOSP Clang r498229b (Clang 17.0.4)
+      - name: Download Neutron Clang (LLVM 18)
         run: |
           mkdir -p toolchain/clang
-          curl -LSs https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r498229b.tar.gz -o clang.tar.gz
-          tar -xzf clang.tar.gz -C toolchain/clang
-          rm -f clang.tar.gz
+          curl -LSs https://github.com/Neutron-Toolchains/clang-build-catalogue/releases/download/05012024/neutron-clang-05012024.tar.zst -o clang.tar.zst
+          tar --use-compress-program=unzstd -xf clang.tar.zst -C toolchain/clang
+          rm -f clang.tar.zst
           ./toolchain/clang/bin/clang --version
 
       - name: Clone kernel source
