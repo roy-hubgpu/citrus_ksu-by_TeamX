@@ -87,6 +87,10 @@ jobs:
         run: |
           export PATH="$PWD/../toolchain/clang/bin:$PATH"
           set -o pipefail
+          # Trigger KernelSU-Next Kbuild auto-patches (path_umount, seccomp) before parallel build
+          make -j$(nproc) O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 prepare
+          make -n O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 drivers/kernelsu/ >/dev/null 2>&1 || true
+          grep -n "path_umount" fs/namespace.c
           make -j$(nproc) O=out ARCH=arm64 \
             CC=clang \
             LLVM=1 \
