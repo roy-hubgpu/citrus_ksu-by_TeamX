@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       ksu_branch:
-        description: "KernelSU-Next branch/tag"
+        description: "KernelSU-Next branch/tag/commit (465490a = v3.4.2 API v5, legacy = latest)"
         required: true
-        default: "v3.4.0-legacy"
+        default: "465490a"
       kernel_repo:
         description: "Kernel source repository"
         required: true
@@ -55,11 +55,18 @@ jobs:
           BRANCH="${{ github.event.inputs.kernel_branch || '16.0' }}"
           git clone --depth=1 -b "$BRANCH" "$REPO" kernel
 
-      - name: Integrate KernelSU-Next (v3.4.0-legacy) + Manual Hooks
+      - name: Integrate KernelSU-Next (v3.4.2 / API v5) + Manual Hooks
         working-directory: kernel
         run: |
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'v3.4.0-legacy' }}"
-          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/${KSU_BRANCH}/kernel/setup.sh" | bash -s "$KSU_BRANCH"
+          KSU_REF="${{ github.event.inputs.ksu_branch || '465490a' }}"
+          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh" | bash -s legacy
+          if [ "$KSU_REF" != "legacy" ]; then
+            cd KernelSU-Next
+            git fetch --unshallow 2>/dev/null || git fetch origin
+            git checkout "$KSU_REF"
+            cd ..
+          fi
+          grep "KERNEL_SU_UAPI_VERSION" KernelSU-Next/uapi/supercall.h || true
           python3 ../apply_manual_hooks.py
 
       - name: Prepare kernel .config
