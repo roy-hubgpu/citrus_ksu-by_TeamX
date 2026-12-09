@@ -6,7 +6,7 @@ on:
       ksu_branch:
         description: "KernelSU-Next branch/tag"
         required: true
-        default: "legacy"
+        default: "v3.4.0-legacy"
       kernel_repo:
         description: "Kernel source repository"
         required: true
@@ -55,10 +55,10 @@ jobs:
           BRANCH="${{ github.event.inputs.kernel_branch || '16.0' }}"
           git clone --depth=1 -b "$BRANCH" "$REPO" kernel
 
-      - name: Integrate KernelSU-Next (legacy) + Manual Hooks
+      - name: Integrate KernelSU-Next (v3.4.0-legacy) + Manual Hooks
         working-directory: kernel
         run: |
-          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'legacy' }}"
+          KSU_BRANCH="${{ github.event.inputs.ksu_branch || 'v3.4.0-legacy' }}"
           curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/${KSU_BRANCH}/kernel/setup.sh" | bash -s "$KSU_BRANCH"
           python3 ../apply_manual_hooks.py
 
